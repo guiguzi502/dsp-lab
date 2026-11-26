@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dsp-lab · 零依赖数字信号处理实验台</title>
+<style>
+:root {
+  --bg: #0d1117;
+  --panel: #161b22;
+  --panel2: #1c2230;
+  --line: #2a313b;
+  --fg: #d8dee9;
+  --dim: #8b95a5;
+  --accent: #4aa8ff;
+  --accent2: #12b886;
+  --warn: #f59e0b;
+  --bad: #ef4444;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.55 ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+header {
+  padding: 14px 20px 10px;
+  border-bottom: 1px solid var(--line);
+  display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+}
+header h1 { margin: 0; font-size: 17px; letter-spacing: .3px; }
+header .sub { color: var(--dim); font-size: 12px; }
+header .badge {
+  margin-left: auto; font-size: 11px; color: var(--accent2);
+  border: 1px solid #1f3a2e; background: #10201a; padding: 2px 8px; border-radius: 10px;
+}
+nav {
+  display: flex; gap: 2px; padding: 0 20px;
+  border-bottom: 1px solid var(--line); background: var(--panel);
+  position: sticky; top: 0; z-index: 5;
+}
+nav button {
+  appearance: none; background: none; border: none; border-bottom: 2px solid transparent;
+  color: var(--dim); padding: 10px 16px; font: inherit; font-size: 13px; cursor: pointer;
+}
+nav button:hover { color: var(--fg); }
+nav button.on { color: var(--accent); border-bottom-color: var(--accent); }
+main { padding: 16px 20px 60px; }
+.tab { display: none; }
+.tab.on { display: block; }
+.grid {
+  display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 16px; align-items: start;
+}
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 12px 14px; margin-bottom: 14px;
+}
+.card h2 {
+  margin: 0 0 10px; font-size: 12px; text-transform: uppercase;
+  letter-spacing: .9px; color: var(--dim); font-weight: 600;
+}
+label.row {
+  display: grid; grid-template-columns: 84px 1fr 54px; gap: 8px;
+  align-items: center; margin-bottom: 8px; font-size: 12px;
+}
+label.row span.k { color: var(--dim); }
+label.row output { text-align: right; color: var(--accent); }
+input[type=range] { width: 100%; accent-color: var(--accent); height: 18px; }
+select, input[type=number], input[type=text] {
+  background: var(--panel2); color: var(--fg); border: 1px solid var(--line);
+  border-radius: 4px; padding: 4px 6px; font: inherit; font-size: 12px; width: 100%;
+}
+button.go {
+  width: 100%; margin-top: 6px; padding: 9px; border-radius: 6px; cursor: pointer;
+  background: #1b4a7a; color: #cfe6ff; border: 1px solid #2a6ba8;
+  font: inherit; font-size: 13px; font-weight: 600;
+}
+button.go:hover { background: #225c94; }
+button.go:active { transform: translateY(1px); }
+button.go[disabled] { opacity: .55; cursor: wait; }
+.plot {
+  background: #0a0d12; border: 1px solid var(--line); border-radius: 6px;
+  margin-bottom: 12px; overflow: hidden; line-height: 0;
+}
+.plot svg { display: block; width: 100%; height: auto; }
+table.metrics { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.metrics td { padding: 3px 0; border-bottom: 1px dotted #232a34; }
+table.metrics td:first-child { color: var(--dim); }
+table.metrics td:last-child { text-align: right; color: var(--fg); }
+ul.notes { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--dim); }
+ul.notes li { margin-bottom: 5px; }
+ul.notes li.warn { color: var(--warn); }
+audio { width: 100%; margin: 6px 0; }
+.err {
+  border: 1px solid #5c1f1f; background: #24100f; color: #ffb4ab;
+  padding: 10px 12px; border-radius: 6px; font-size: 12px; white-space: pre-wrap;
+}
+.spin {
+  display: inline-block; width: 10px; height: 10px; margin-right: 6px;
+  border: 2px solid #37506b; border-top-color: var(--accent); border-radius: 50%;
+  animation: sp .7s linear infinite; vertical-align: -1px;
+}
+@keyframes sp { to { transform: rotate(360deg); } }
+.pill {
+  display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 9px;
+  background: #1b2430; color: var(--dim); margin-right: 6px;
+}
+.hint { font-size: 11px; color: #66707d; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>dsp-lab</h1>
+  <span class="sub">FFT · FIR · IIR · STFT，全部用 Python 标准库手写</span>
+  <span class="badge" id="health">stdlib only</span>
+</header>
+
+<nav id="nav">
+  <button data-tab="fft" class="on">FFT</button>
+  <button data-tab="fir">FIR</button>
+  <button data-tab="iir">IIR</button>
+  <button data-tab="stft">STFT</button>
+  <button data-tab="audio">音频</button>
+</nav>
+
+<main>
+
+<!-- ============================== FFT ============================== -->
+<section class="tab on" id="tab-fft">
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>参数</h2>
+        <label class="row"><span class="k">点数 n</span>
+          <input type="range" id="fft-n" min="8" max="16384" step="8" value="1024">
+          <output id="fft-n-out">1024</output></label>
+        <label class="row"><span class="k">采样率</span>
+          <input type="number" id="fft-fs" value="8000" step="1000">
+          <output></output></label>
+        <label class="row"><span class="k">信号</span>
+          <select id="fft-signal">
+            <option value="sine">单频正弦</option>
+            <option value="two_tone">双音</option>
+            <option value="chirp">对数扫频</option>
+            <option value="impulse">单位冲激</option>
+            <option value="step">阶跃</option>
+            <option value="noise">白噪声</option>
+            <option value="square">方波（混叠）</option>
+            <option value="dc">直流</option>
+          </select><output></output></label>
+        <label class="row"><span class="k">频率 Hz</span>
+          <input type="range" id="fft-freq" min="20" max="4000" step="5" value="1015">
+          <output id="fft-freq-out">1015</output></label>
+        <label class="row"><span class="k">加窗</span>
+          <select id="fft-win">
+            <option value="">不加窗（矩形）</option>
+            <option value="hann" selected>Hann</option>
+            <option value="hamming">Hamming</option>
+            <option value="blackman">Blackman</option>
+            <option value="kaiser">Kaiser（β=6）</option>
+          </select><output></output></label>
+        <label class="row"><span class="k">非 2^k</span>
+          <select id="fft-mode">
+            <option value="auto">自动（Bluestein）</option>
+            <option value="zero">补零到 2^k</option>
+          </select><output></output></label>
+        <button class="go" id="fft-go">计算</button>
+        <div class="hint">n 不是 2 的幂时，看两种处理方式的差别</div>
+      </div>
+      <div class="card"><h2>指标</h2><table class="metrics" id="fft-m"></table></div>
+    </div>
+    <div>
+      <div class="plot" id="fft-p0"></div>
+      <div class="plot" id="fft-p1"></div>
+      <div class="card"><h2>说明</h2><ul class="notes" id="fft-n"></ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== FIR ============================== -->
+<section class="tab" id="tab-fir">
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>参数</h2>
+        <label class="row"><span class="k">类型</span>
+          <select id="fir-type">
+            <option value="lowpass">低通</option>
+            <option value="highpass">高通</option>
+            <option value="bandpass">带通</option>
+          </select><output></output></label>
+        <label class="row"><span class="k">抽头数 N</span>
+          <input type="range" id="fir-n" min="3" max="501" step="2" value="51">
+          <output id="fir-n-out">51</output></label>
+        <label class="row"><span class="k">截止 fc</span>
+          <input type="range" id="fir-fc" min="50" max="3900" step="10" value="1000">
+          <output id="fir-fc-out">1000</output></label>
+        <label class="row"><span class="k">窗</span>
+          <select id="fir-win">
+            <option value="rect">矩形</option>
+            <option value="hann">Hann</option>
+            <option value="hamming" selected>Hamming</option>
+            <option value="blackman">Blackman</option>
+            <option value="kaiser">Kaiser</option>
+          </select><output></output></label>
+        <label class="row"><span class="k">Kaiser β</span>
+          <input type="range" id="fir-beta" min="0" max="12" step="0.1" value="6">
+          <output id="fir-beta-out">6.0</output></label>
+        <label class="row"><span class="k">采样率</span>
+          <input type="number" id="fir-fs" value="8000" step="1000">
+          <output></output></label>
+        <button class="go" id="fir-go">设计</button>
+      </div>
+      <div class="card"><h2>指标</h2><table class="metrics" id="fir-m"></table></div>
+    </div>
+    <div>
+      <div class="plot" id="fir-p0"></div>
+      <div class="plot" id="fir-p1"></div>
+      <div class="card"><h2>说明</h2><ul class="notes" id="fir-n"></ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== IIR ============================== -->
+<section class="tab" id="tab-iir">
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>参数</h2>
+        <label class="row"><span class="k">类型</span>
+          <select id="iir-type">
+            <option value="lowpass">低通</option>
+            <option value="highpass">高通</option>
+            <option value="bandpass">带通</option>
+          </select><output></output></label>
+        <label class="row"><span class="k">阶数 N</span>
+          <input type="range" id="iir-order" min="1" max="16" step="1" value="6">
+          <output id="iir-order-out">6</output></label>
+        <label class="row"><span class="k">截止 fc</span>
+          <input type="range" id="iir-fc" min="50" max="3900" step="10" value="1000">
+          <output id="iir-fc-out">1000</output></label>
+        <label class="row"><span class="k">采样率</span>
+          <input type="number" id="iir-fs" value="8000" step="1000">
+          <output></output></label>
+        <button class="go" id="iir-go">设计</button>
+        <div class="hint">N&gt;8 自动切二阶节级联</div>
+      </div>
+      <div class="card"><h2>指标</h2><table class="metrics" id="iir-m"></table></div>
+    </div>
+    <div>
+      <div class="plot" id="iir-p0"></div>
+      <div class="plot" id="iir-p1"></div>
+      <div class="card"><h2>说明</h2><ul class="notes" id="iir-n"></ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== STFT ============================== -->
+<section class="tab" id="tab-stft">
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>参数</h2>
+        <label class="row"><span class="k">信号</span>
+          <select id="stft-signal">
+            <option value="chirp">对数扫频</option>
+            <option value="two_tone">双音</option>
+            <option value="am">调幅</option>
+            <option value="bursts">门控脉冲</option>
+            <option value="noise">白噪声</option>
+            <option value="square">方波</option>
+          </select><output></output></label>
+        <label class="row"><span class="k">帧长 nfft</span>
+          <input type="range" id="stft-nfft" min="32" max="2048" step="32" value="256">
+          <output id="stft-nfft-out">256</output></label>
+        <label class="row"><span class="k">帧移 hop</span>
+          <input type="range" id="stft-hop" min="8" max="1024" step="8" value="64">
+          <output id="stft-hop-out">64</output></label>
+        <label class="row"><span class="k">窗</span>
+          <select id="stft-win">
+            <option value="hann" selected>Hann</option>
+            <option value="hamming">Hamming</option>
+            <option value="blackman">Blackman</option>
+            <option value="rect">矩形</option>
+            <option value="kaiser">Kaiser</option>
+          </select><output></output></label>
+        <label class="row"><span class="k">时长 s</span>
+          <input type="range" id="stft-dur" min="0.2" max="4" step="0.1" value="1">
+          <output id="stft-dur-out">1.0</output></label>
+        <button class="go" id="stft-go">分析</button>
+      </div>
+      <div class="card"><h2>指标</h2><table class="metrics" id="stft-m"></table></div>
+    </div>
+    <div>
+      <div class="plot" id="stft-p0"></div>
+      <div class="plot" id="stft-p1"></div>
+      <div class="card"><h2>说明</h2><ul class="notes" id="stft-n"></ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== audio ============================== -->
+<section class="tab" id="tab-audio">
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>参数</h2>
+        <label class="row"><span class="k">处理</span>
+          <select id="au-kind">
+            <option value="fir">FIR 低通</option>
+            <option value="iir">IIR Butterworth</option>
+            <option value="quant">位深量化</option>
+          </select><output></output></label>
+        <label class="row"><span class="k">信号</span>
+          <select id="au-signal">
+            <option value="sine">单频正弦</option>
+            <option value="two_tone">双音</option>
+            <option value="chirp">扫频</option>
+            <option value="noise">白噪声</option>
+            <option value="square">方波</option>
+            <option value="bursts">门控脉冲</option>
+          </select><output></output></label>
+        <label class="row"><span class="k">频率 Hz</span>
+          <input type="range" id="au-freq" min="50" max="3500" step="10" value="1000">
+          <output id="au-freq-out">1000</output></label>
+        <label class="row"><span class="k">时长 s</span>
+          <input type="range" id="au-dur" min="0.3" max="3" step="0.1" value="1">
+          <output id="au-dur-out">1.0</output></label>
+        <label class="row"><span class="k">截止 fc</span>
+          <input type="range" id="au-fc" min="100" max="3500" step="50" value="800">
+          <output id="au-fc-out">800</output></label>
+        <label class="row"><span class="k">阶数/抽头</span>
+          <input type="range" id="au-order" min="2" max="101" step="1" value="31">
+          <output id="au-order-out">31</output></label>
+        <label class="row"><span class="k">位深</span>
+          <input type="range" id="au-bits" min="2" max="16" step="1" value="8">
+          <output id="au-bits-out">8</output></label>
+        <button class="go" id="au-go">生成 WAV</button>
+      </div>
+      <div class="card"><h2>电平</h2><table class="metrics" id="au-m"></table></div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>原始</h2>
+        <audio id="au-dry" controls preload="none"></audio>
+        <h2 style="margin-top:12px">处理后</h2>
+        <audio id="au-wet" controls preload="none"></audio>
+        <div class="hint">两个播放器都在浏览器里，直接 A/B 对比</div>
+      </div>
+      <div class="card"><h2>说明</h2><ul class="notes" id="au-n"></ul></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+// tiny helpers
+// ---------------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+
+async function post(path, body) {
+  const r = await fetch(path, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body || {}),
+  });
+  const text = await r.text();
+  let data;
+  try { data = JSON.parse(text); } catch (e) { throw new Error("bad JSON: " + text.slice(0, 200)); }
+  if (!r.ok || data.error) {
+    throw new Error((data.error || ("HTTP " + r.status)) +
+                    (data.trace ? "\n" + data.trace.join("\n") : ""));
+  }
+  return data;
+}
+
+function fillMetrics(tbl, obj) {
+  tbl.innerHTML = "";
+  const skip = new Set(["total_ms"]);
+  for (const k of Object.keys(obj)) {
+    if (skip.has(k)) continue;
+    const v = obj[k];
+    if (v === null || v === undefined) continue;
+    const tr = document.createElement("tr");
+    const td1 = document.createElement("td");
+    td1.textContent = k;
+    const td2 = document.createElement("td");
+    td2.textContent = (typeof v === "number")
+      ? (Number.isInteger(v) ? v : v.toFixed(4))
+      : String(v);
+    tr.appendChild(td1); tr.appendChild(td2);
+    tbl.appendChild(tr);
+  }
+}
+
+function fillNotes(ul, notes) {
+  ul.innerHTML = "";
+  (notes || []).forEach((n) => {
+    const li = document.createElement("li");
+    li.textContent = n;
+    if (/cannot|not |fail|loss|worse|alias/i.test(n)) li.className = "warn";
+    ul.appendChild(li);
+  });
+}
+
+function showError(container, e) {
+  const div = document.createElement("div");
+  div.className = "err";
+  div.textContent = "计算出错：\n" + (e && e.message ? e.message : e);
+  container.innerHTML = "";
+  container.appendChild(div);
+}
+
+function setBusy(btn, on, label) {
+  if (on) {
+    btn.dataset.orig = btn.textContent;
+    btn.innerHTML = '<span class="spin"></span>' + (label || "计算中");
+    btn.disabled = true;
+  } else {
+    btn.textContent = btn.dataset.orig || "计算";
+    btn.disabled = false;
+  }
+}
+
+// sliders: keep the <output> in sync, and optionally clamp a paired control
+function bindRange(id, outId, fmt) {
+  const el = $(id), out = outId ? $(outId) : null;
+  const upd = () => { if (out) out.textContent = fmt ? fmt(el.value) : el.value; };
+  el.addEventListener("input", upd);
+  upd();
+  return el;
+}
+
+// ---------------------------------------------------------------------------
+// tabs
+// ---------------------------------------------------------------------------
+const tabs = ["fft", "fir", "iir", "stft", "audio"];
+
+function showTab(name) {
+  if (!tabs.includes(name)) name = "fft";
+  document.querySelectorAll("#nav button").forEach((x) => {
+    x.classList.toggle("on", x.dataset.tab === name);
+  });
+  tabs.forEach((t) => $("tab-" + t).classList.toggle("on", t === name));
+  // keep the URL in sync so a screenshot tool (or a bookmark) can select a tab
+  if (history.replaceState) history.replaceState(null, "", "#" + name);
+  if (name === "audio") loadAudio();
+  else if (runners[name]) runners[name]();
+}
+
+document.querySelectorAll("#nav button").forEach((b) => {
+  b.addEventListener("click", () => showTab(b.dataset.tab));
+});
+
+// ---------------------------------------------------------------------------
+// FFT
+// ---------------------------------------------------------------------------
+bindRange("fft-n", "fft-n-out", (v) => v);
+bindRange("fft-freq", "fft-freq-out", (v) => v);
+
+async function runFft() {
+  const btn = $("fft-go");
+  setBusy(btn, true);
+  const body = {
+    n: +$("fft-n").value,
+    fs: +$("fft-fs").value || 8000,
+    signal: $("fft-signal").value,
+    freq: +$("fft-freq").value,
+    win: $("fft-win").value || "hann",
+    window: !!$("fft-win").value,
+    mode: $("fft-mode").value,
+  };
+  try {
+    const d = await post("/api/fft", body);
+    $("fft-p0").innerHTML = d.svg[0] || "";
+    $("fft-p1").innerHTML = d.svg[1] || "";
+    fillMetrics($("fft-m"), d.metrics);
+    fillNotes($("fft-n"), d.notes);
+  } catch (e) {
+    showError($("fft-p1"), e);
+  } finally {
+    setBusy(btn, false);
+  }
+}
+$("fft-go").addEventListener("click", runFft);
+
+// ---------------------------------------------------------------------------
+// FIR
+// ---------------------------------------------------------------------------
+bindRange("fir-n", "fir-n-out", (v) => v);
+bindRange("fir-fc", "fir-fc-out", (v) => v);
+bindRange("fir-beta", "fir-beta-out", (v) => (+v).toFixed(1));
+
+async function runFir() {
+  const btn = $("fir-go");
+  setBusy(btn, true);
+  const body = {
+    type: $("fir-type").value,
+    n: +$("fir-n").value,
+    fc: +$("fir-fc").value,
+    fs: +$("fir-fs").value || 8000,
+    win: $("fir-win").value,
+    beta: +$("fir-beta").value,
+  };
+  try {
+    const d = await post("/api/fir", body);
+    $("fir-p0").innerHTML = d.svg[0] || "";
+    $("fir-p1").innerHTML = d.svg[1] || "";
+    fillMetrics($("fir-m"), d.metrics);
+    fillNotes($("fir-n"), d.notes);
+  } catch (e) {
+    showError($("fir-p1"), e);
+  } finally {
+    setBusy(btn, false);
+  }
+}
+$("fir-go").addEventListener("click", runFir);
+
+// ---------------------------------------------------------------------------
+// IIR
+// ---------------------------------------------------------------------------
+bindRange("iir-order", "iir-order-out", (v) => v);
+bindRange("iir-fc", "iir-fc-out", (v) => v);
+
+async function runIir() {
+  const btn = $("iir-go");
+  setBusy(btn, true);
+  const body = {
+    type: $("iir-type").value,
+    order: +$("iir-order").value,
+    fc: +$("iir-fc").value,
+    fs: +$("iir-fs").value || 8000,
+  };
+  try {
+    const d = await post("/api/iir", body);
+    $("iir-p0").innerHTML = d.svg[0] || "";
+    $("iir-p1").innerHTML = d.svg[1] || "";
+    fillMetrics($("iir-m"), d.metrics);
+    fillNotes($("iir-n"), d.notes);
+  } catch (e) {
+    showError($("iir-p1"), e);
+  } finally {
+    setBusy(btn, false);
+  }
+}
+$("iir-go").addEventListener("click", runIir);
+
+// ---------------------------------------------------------------------------
+// STFT
+// ---------------------------------------------------------------------------
+bindRange("stft-nfft", "stft-nfft-out", (v) => v);
+bindRange("stft-hop", "stft-hop-out", (v) => v);
+bindRange("stft-dur", "stft-dur-out", (v) => (+v).toFixed(1));
+
+// keep hop <= nfft
+$("stft-nfft").addEventListener("input", () => {
+  const nfft = +$("stft-nfft").value;
+  const hop = $("stft-hop");
+  hop.max = String(Math.max(8, nfft));
+  if (+hop.value > nfft) { hop.value = String(Math.floor(nfft / 4) || 8); }
+  $("stft-hop-out").textContent = hop.value;
+});
+
+async function runStft() {
+  const btn = $("stft-go");
+  setBusy(btn, true);
+  const body = {
+    signal: $("stft-signal").value,
+    nfft: +$("stft-nfft").value,
+    hop: +$("stft-hop").value,
+    win: $("stft-win").value,
+    dur: +$("stft-dur").value,
+    fs: 8000,
+  };
+  try {
+    const d = await post("/api/stft", body);
+    $("stft-p0").innerHTML = d.svg[0] || "";
+    $("stft-p1").innerHTML = d.svg[1] || "";
+    fillMetrics($("stft-m"), d.metrics);
+    fillNotes($("stft-n"), d.notes);
+  } catch (e) {
+    showError($("stft-p1"), e);
+  } finally {
+    setBusy(btn, false);
+  }
+}
+$("stft-go").addEventListener("click", runStft);
+
+// ---------------------------------------------------------------------------
+// audio
+// ---------------------------------------------------------------------------
+bindRange("au-freq", "au-freq-out", (v) => v);
+bindRange("au-dur", "au-dur-out", (v) => (+v).toFixed(1));
+bindRange("au-fc", "au-fc-out", (v) => v);
+bindRange("au-order", "au-order-out", (v) => v);
+bindRange("au-bits", "au-bits-out", (v) => v);
+
+async function loadAudio() {
+  const btn = $("au-go");
+  setBusy(btn, true);
+  const kind = $("au-kind").value;
+  const body = {
+    kind: kind,
+    signal: $("au-signal").value,
+    freq: +$("au-freq").value,
+    dur: +$("au-dur").value,
+    fc: +$("au-fc").value,
+    n: +$("au-order").value,
+    order: Math.max(1, Math.min(16, Math.floor(+$("au-order").value / 8) || 4)),
+    bits: +$("au-bits").value,
+    win: "hamming",
+    fs: 8000,
+  };
+  try {
+    const d = await post("/api/audio", body);
+    $("au-dry").src = d.dry + "?t=" + Date.now();
+    if (d.wet) {
+      $("au-wet").src = d.wet + "?t=" + Date.now();
+      $("au-wet").style.display = "";
+    } else {
+      $("au-wet").removeAttribute("src");
+      $("au-wet").style.display = "none";
+    }
+    const m = {};
+    if (d.dry_stats) {
+      for (const k of Object.keys(d.dry_stats)) m["dry_" + k] = d.dry_stats[k];
+    }
+    if (d.wet_stats) {
+      for (const k of Object.keys(d.wet_stats)) m["wet_" + k] = d.wet_stats[k];
+    }
+    fillMetrics($("au-m"), m);
+    fillNotes($("au-n"), d.notes);
+  } catch (e) {
+    showError($("au-n"), e);
+  } finally {
+    setBusy(btn, false);
+  }
+}
+$("au-go").addEventListener("click", loadAudio);
+
+// ---------------------------------------------------------------------------
+// run the matching tab when a parameter changes (debounced)
+// ---------------------------------------------------------------------------
+const runners = {fft: runFft, fir: runFir, iir: runIir, stft: runStft};
+function debounce(fn, ms) {
+  let t = null;
+  return function () {
+    clearTimeout(t);
+    t = setTimeout(fn, ms);
+  };
+}
+const debounced = {};
+for (const k of Object.keys(runners)) debounced[k] = debounce(runners[k], 220);
+
+document.querySelectorAll("input[type=range], select").forEach((el) => {
+  el.addEventListener("change", () => {
+    const tab = el.closest(".tab");
+    if (!tab) return;
+    const name = tab.id.replace("tab-", "");
+    if (debounced[name]) debounced[name]();
+  });
+});
+
+// health badge
+fetch("/api/health").then((r) => r.json()).then((d) => {
+  $("health").textContent = "python " + d.python + " · " + d.deps;
+}).catch(() => { $("health").textContent = "offline"; });
+
+// first paint: honour the URL hash so #iir, #stft, #audio open directly
+const initial = (location.hash || "#fft").slice(1);
+showTab(tabs.includes(initial) ? initial : "fft");
+</script>
+</body>
+</html>

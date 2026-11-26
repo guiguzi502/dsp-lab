@@ -1,0 +1,10 @@
+# 统一换行符：仓库内一律 LF。
+# Windows 上 Git 默认 core.autocrlf=true 会把 py 文件改成 CRLF，
+# 而 GitHub Actions 跑在 Linux —— 同一份代码在两处表现不同，排查起来很烦。
+* text=auto eol=lf
+
+# 二进制，别碰
+*.png binary
+*.jpg binary
+*.wav binary
+*.ico binary

@@ -1,0 +1,22 @@
+# 生成物
+out/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# 本地配置（toolchain.example.ini 是模板，这个是你自己的）
+toolchain.local.ini
+toolchain.ini
+
+# 个人交付记录，不进公开仓库
+DELIVERY.md
+
+# 系统
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 注意：shots/svg/ 是 data 图的矢量源，要保留在仓库里。
+# 它们是 viz/svg.py 的输出，但同时也是 README 图片的可编辑版本。
