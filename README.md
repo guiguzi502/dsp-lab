@@ -1,5 +1,10 @@
 # dsp-lab
 
+[![tests](https://github.com/guiguzi502/dsp-lab/actions/workflows/test.yml/badge.svg)](https://github.com/guiguzi502/dsp-lab/actions/workflows/test.yml)
+![python](https://img.shields.io/badge/python-3.9%2B-blue)
+![runtime deps](https://img.shields.io/badge/runtime%20deps-none-success)
+![license](https://img.shields.io/badge/license-MIT-blue)
+
 零依赖数字信号处理实验台。不装 numpy、不用 matplotlib、不写一行 `fft()`。
 
 FFT、FIR、IIR、STFT 全部用 Python 标准库从零实现，每个中间量都暴露成可调参数，
@@ -388,6 +393,15 @@ r  = stft.stft(x, 8000.0, nfft=256, hop=64, win="hann")
 ```
 
 `dsp/` 和 `viz/` 不依赖 `app.py`，可以直接拷走。
+
+### 自己验证零依赖
+
+```bash
+python tools/check_deps.py      # 扫描 dsp/、viz/、app.py 的 import，非标准库就报错
+```
+
+`python run_tests.py` 也会自动跑这项检查。CI 里它排在 `pip install` **之前**，
+所以那个绿勾就是零依赖的证明。
 
 ### 当 HTTP 接口用
 

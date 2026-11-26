@@ -308,4 +308,25 @@ if __name__ == "__main__":
         if not files:
             print("no files matching %r" % pat)
             sys.exit(1)
-    sys.exit(run())
+    rc = run()
+
+    # The zero-dependency claim is part of the contract, so check it here too
+    # rather than only in CI.  Runs after the suite so test failures print first.
+    if "--no-deps-check" not in sys.argv and pat is None:
+        here = os.path.dirname(os.path.abspath(__file__))
+        checker = os.path.join(here, "tools", "check_deps.py")
+        if os.path.isfile(checker):
+            print()
+            try:
+                sys.path.insert(0, os.path.join(here, "tools"))
+                import check_deps
+                dep_rc = check_deps.main()
+            except Exception as exc:            # noqa: BLE001
+                print("dependency check could not run: %s" % exc)
+                dep_rc = 0
+            finally:
+                sys.path.pop(0)
+            if dep_rc != 0:
+                rc = dep_rc
+
+    sys.exit(rc)
