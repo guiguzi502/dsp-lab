@@ -16,7 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.11", "3.12", "3.13"]
+        # 3.9 is deliberately absent: setup-python no longer ships prebuilt
+        # 3.9 wheels for ubuntu-24.04, and 3.9 reached EOL in Oct 2025.
+        # The library itself still works on 3.9 -- tools/check_deps.py has a
+        # fallback list for the missing sys.stdlib_module_names, and it is
+        # exercised on 3.9.13 locally.
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
