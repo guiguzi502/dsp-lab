@@ -1,0 +1,58 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  stdlib-only:
+    # Nothing is pip-installed in this job. A green tick here is the proof of
+    # the zero-dependency claim: the suite and the import audit both run on a
+    # bare interpreter.
+    name: stdlib only (py${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: confirm nothing third-party is installed
+        run: python -m pip list
+
+      - name: test suite (bundled runner, zero deps)
+        run: python run_tests.py
+
+      - name: import audit -- runtime must stay stdlib-only
+        run: python tools/check_deps.py
+
+  cross-check:
+    # Reference implementations live here, in a separate job, so a numpy/scipy
+    # problem can never mask the zero-dependency result above.
+    name: cross-check vs numpy/scipy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: install reference implementations
+        run: python -m pip install --upgrade pip numpy scipy pytest
+
+      - name: pytest
+        run: python -m pytest tests/ -q
+
+      - name: cross-checks
+        run: |
+          python tools/verify_fft.py
+          python tools/verify_fir.py
+          python tools/verify_iir.py
+          python tools/verify_stft.py
+          python tools/verify_svg.py
